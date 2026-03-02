@@ -1,0 +1,62 @@
+﻿GOAL SPLITTER - WINDOWS EXE HANDOFF
+
+This guide is for sharing Goal Splitter as a Windows app (.exe) so the receiver does not need Node/npm or package installs.
+
+==================================================
+1) WHAT THIS IS
+==================================================
+App name: Goal Splitter
+Packaging: Electron + electron-builder (portable Windows EXE)
+Project folder: goal-splitter
+
+==================================================
+2) BUILD THE EXE (ON YOUR MACHINE)
+==================================================
+From PowerShell in this project folder:
+
+1. npm install
+2. npm run release:win
+
+Output folder:
+- release\
+
+Expected artifact:
+- Goal-Splitter-1.0.0-x64.exe
+- Goal-Splitter-1.0.0-x64-fixed.exe (same build, clearer filename)
+
+==================================================
+3) WHAT TO SEND TO ANOTHER PERSON
+==================================================
+Send:
+- release\Goal-Splitter-1.0.0-x64.exe
+- release\Goal-Splitter-1.0.0-x64-fixed.exe
+
+Receiver can run it directly (double-click). No npm install needed.
+
+==================================================
+4) DATA STORAGE / NO LOGIN
+==================================================
+- No login is required.
+- User data is stored locally and persists between app launches.
+- Portable mode stores data in:
+  <same folder as EXE>\goal-splitter-data\
+
+So if they keep the EXE and data folder, their data does not reset.
+
+==================================================
+5) OPTIONAL DEV RUN
+==================================================
+For local development with desktop shell:
+- npm run electron:dev
+
+==================================================
+6) TROUBLESHOOTING
+==================================================
+If Windows SmartScreen warns:
+- Click "More info" then "Run anyway" (common for unsigned apps).
+
+If EXE does not start:
+- Rebuild with npm run release:win
+- Make sure antivirus is not quarantining the EXE
+
+END

@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+body { margin: 0; }
+/* Drag and drop visual feedback */
+.drop-zone.drag-over {
+  @apply border-indigo-400/80 bg-indigo-900/30 shadow-lg shadow-indigo-500/20;
+  /* Explicit CSS fallback for better browser compatibility */
+  border-color: rgba(129, 140, 248, 0.8) !important;
+  background-color: rgba(49, 46, 129, 0.3) !important;
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.25), 0 10px 30px rgba(99, 102, 241, 0.15) !important;
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 3px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.4);
+  border-radius: 3px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}

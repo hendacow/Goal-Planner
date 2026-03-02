@@ -1,0 +1,111 @@
+CALI LECTURE NOTES - WINDOWS HANDOFF GUIDE
+Version: 1.0.1 handoff
+
+This file is for non-technical users.
+No coding setup is required.
+
+==================================================
+1) WHAT YOU SHOULD RECEIVE
+==================================================
+You should receive ONE installer file:
+- Cali Lecture Notes Setup 1.0.0.exe (or newer version number)
+
+Do NOT use VS Code links or browser "file+.vscode-resource..." links.
+Use the real .exe file only.
+
+==================================================
+2) INSTALL (WINDOWS)
+==================================================
+1. Double-click the .exe installer.
+2. If Windows SmartScreen appears:
+   - Click "More info"
+   - Click "Run anyway"
+3. Finish install.
+4. Launch "Cali Lecture Notes" from Start Menu.
+
+If app flashes and closes:
+- Uninstall old version
+- Reinstall using the newest installer file
+
+==================================================
+3) FIRST LAUNCH CHECKLIST
+==================================================
+1. Complete onboarding steps.
+2. Go to Settings.
+3. Confirm API key status:
+   - If key is "Managed by installer", continue.
+   - If no key is configured, paste your OpenAI key.
+4. Make sure internet is connected.
+
+Important:
+- OpenAI API billing must be active (non-zero balance / active pay-as-you-go).
+
+==================================================
+4) CORE FEATURES
+==================================================
+A) Record lecture
+- Create session
+- Press Record
+- Press Stop
+- Wait for pipeline stages to finish:
+  1) Transcribing
+  2) Notes
+  3) Quiz
+  4) Indexing
+
+B) Upload document
+- Use document import in Audio tab
+- Supported common document types
+
+C) YouTube link import
+- Paste public YouTube link
+- Click Generate from YouTube
+
+Note:
+- Some YouTube links can still fail due to YouTube restrictions
+  (private, age-restricted, region-blocked, etc.)
+
+==================================================
+5) DATA SAFETY / PERSISTENCE
+==================================================
+All data is local on this PC.
+Data should persist across restarts and updates.
+
+Use Backup screen regularly:
+- Export backup ZIP
+- Save ZIP somewhere safe (cloud drive + local copy)
+
+To move to another PC later:
+- Install app
+- Use Import Backup
+
+==================================================
+6) QUICK TROUBLESHOOTING
+==================================================
+Issue: "Transcription failed" / "quota" / "429"
+- Check OpenAI billing and limits
+- Retry
+
+Issue: YouTube import failed
+- Try another public video
+- Try document upload or live recording
+
+Issue: Blank/white screen
+- Fully close app
+- Reinstall newest installer
+
+Issue: No transcript shown but notes/quiz exist
+- Update to latest installer build
+
+==================================================
+7) WHAT TO SEND BACK IF SUPPORT IS NEEDED
+==================================================
+Send these details:
+1. Exact error message text
+2. What action was being done (recording, YouTube, document)
+3. Approx lecture/video length
+4. Screenshot of the error
+
+==================================================
+END
+==================================================
