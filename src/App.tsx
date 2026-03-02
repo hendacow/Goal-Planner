@@ -14,6 +14,7 @@ import {
   Plus,
   Printer,
   Undo2,
+  Upload,
   X,
   Trash2,
 } from "lucide-react";
@@ -77,6 +78,13 @@ type Persisted = {
   oneOff: OneOffTask[];
   recurring: RecurringTask[];
   recurringDone: Record<string, boolean>;
+};
+
+type BackupFile = {
+  app: "goal-splitter";
+  version: 1;
+  exportedAt: string;
+  data: Persisted;
 };
 
 type GoalDrag = {
@@ -527,39 +535,61 @@ function defaultGoals(): GoalNode[] {
   return [];
 }
 
-function loadState(): Persisted {
-  const fallback: Persisted = {
+function createFallbackPersisted(): Persisted {
+  return {
     goals: defaultGoals(),
     weekAnchor: getStartOfWeek(new Date()).toISOString(),
     oneOff: [],
     recurring: [],
     recurringDone: {},
   };
+}
+
+function normalizePersisted(data: Partial<Persisted>, fallback = createFallbackPersisted()): Persisted {
+  const hasWeekAnchor = typeof data.weekAnchor === "string";
+  const parsedAnchor = hasWeekAnchor ? new Date(data.weekAnchor as string) : null;
+  const weekAnchor =
+    parsedAnchor && !Number.isNaN(parsedAnchor.getTime()) ? parsedAnchor.toISOString() : fallback.weekAnchor;
+
+  const recurringDoneRaw =
+    data.recurringDone && typeof data.recurringDone === "object" ? (data.recurringDone as Record<string, unknown>) : {};
+  const recurringDone = Object.fromEntries(
+    Object.entries(recurringDoneRaw)
+      .filter(([key]) => typeof key === "string" && key.length > 0)
+      .map(([key, value]) => [key, Boolean(value)])
+  );
+
+  return {
+    goals: data.goals && Array.isArray(data.goals) ? hydrateGoals(data.goals as GoalNode[]) : fallback.goals,
+    weekAnchor,
+    oneOff:
+      data.oneOff && Array.isArray(data.oneOff)
+        ? data.oneOff.map((t) => ({
+            ...t,
+            description: typeof t.description === "string" ? t.description : "",
+          }))
+        : fallback.oneOff,
+    recurring:
+      data.recurring && Array.isArray(data.recurring)
+        ? data.recurring.map((t) => ({
+            ...t,
+            description: typeof t.description === "string" ? t.description : "",
+            weekdays: normalizeWeekdays(t.weekdays || []),
+          }))
+        : fallback.recurring,
+    recurringDone,
+  };
+}
+
+function loadState(): Persisted {
+  const fallback = createFallbackPersisted();
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
-    const data = JSON.parse(raw) as Partial<Persisted>;
-    return {
-      goals: data.goals && Array.isArray(data.goals) ? hydrateGoals(data.goals as GoalNode[]) : fallback.goals,
-      weekAnchor: data.weekAnchor || fallback.weekAnchor,
-      oneOff:
-        data.oneOff && Array.isArray(data.oneOff)
-          ? data.oneOff.map((t) => ({
-              ...t,
-              description: typeof t.description === "string" ? t.description : "",
-            }))
-          : fallback.oneOff,
-      recurring:
-        data.recurring && Array.isArray(data.recurring)
-          ? data.recurring.map((t) => ({
-              ...t,
-              description: typeof t.description === "string" ? t.description : "",
-              weekdays: normalizeWeekdays(t.weekdays || []),
-            }))
-          : fallback.recurring,
-      recurringDone: data.recurringDone || {},
-    };
+    const data = JSON.parse(raw) as unknown;
+    if (!data || typeof data !== "object") return fallback;
+    return normalizePersisted(data as Partial<Persisted>, fallback);
   } catch {
     return fallback;
   }
@@ -620,6 +650,7 @@ export default function GoalPlannerApp() {
   const isApplyingUndoRef = useRef(false);
   const lastSnapshotRef = useRef<Persisted | null>(null);
   const lastSnapshotKeyRef = useRef<string | null>(null);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentPersisted = useMemo<Persisted>(
     () => ({
@@ -1130,6 +1161,72 @@ export default function GoalPlannerApp() {
     ? Math.round((stats.weeklyOneOffDone / stats.weeklyOneOffTotal) * 100)
     : 0;
   const exportBaseName = weekDays.length ? `goal-splitter-week-${weekDays[0].dateKey}` : "goal-splitter-week";
+  const backupBaseName = weekDays.length ? `goal-splitter-backup-${weekDays[0].dateKey}` : "goal-splitter-backup";
+
+  const applyPersistedState = (state: Persisted) => {
+    isApplyingUndoRef.current = true;
+    setUndoStack([]);
+    setGoals(state.goals);
+    setOneOff(state.oneOff);
+    setRecurring(state.recurring);
+    setRecurringDone(state.recurringDone);
+    setWeekStart(getStartOfWeek(new Date(state.weekAnchor)));
+  };
+
+  const exportBackup = () => {
+    const payload: BackupFile = {
+      app: "goal-splitter",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: currentPersisted,
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${backupBaseName}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+  };
+
+  const importBackup = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!window.confirm("Importing backup data will replace your current local data. Continue?")) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const rawText = typeof reader.result === "string" ? reader.result : "";
+        const parsed = JSON.parse(rawText) as unknown;
+        if (!parsed || typeof parsed !== "object") throw new Error("Invalid file format.");
+
+        let source: Partial<Persisted> | null = null;
+        const backup = parsed as Partial<BackupFile>;
+        if (backup.app === "goal-splitter" && backup.data && typeof backup.data === "object") {
+          source = backup.data as Partial<Persisted>;
+        } else {
+          source = parsed as Partial<Persisted>;
+        }
+
+        const next = normalizePersisted(source);
+        applyPersistedState(next);
+        saveState(next);
+        window.alert("Backup imported successfully.");
+      } catch {
+        window.alert("Could not import backup. Please choose a valid Goal Splitter JSON backup file.");
+      }
+    };
+    reader.onerror = () => {
+      window.alert("Could not read the selected file.");
+    };
+    reader.readAsText(file);
+  };
 
   const triggerCelebrate = (title: string) => {
     setCelebrate({ id: Date.now(), title });
@@ -1444,12 +1541,35 @@ export default function GoalPlannerApp() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+                    <input
+                      ref={importFileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={importBackup}
+                      className="hidden"
+                    />
                     <button
                       type="button"
                       onClick={() => setFocusScheduler((prev) => !prev)}
                       className={`rounded-lg border px-2 py-1 ${focusScheduler ? "border-violet-400/60 bg-violet-500/20 text-violet-100" : "border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800"}`}
                     >
                       {focusScheduler ? "Show framework" : "Focus schedule"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exportBackup}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:bg-slate-800"
+                    >
+                      <Download className="h-3 w-3" />
+                      Backup JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => importFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:bg-slate-800"
+                    >
+                      <Upload className="h-3 w-3" />
+                      Import JSON
                     </button>
                     <button
                       type="button"

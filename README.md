@@ -1,5 +1,16 @@
 # React + Vite
 
+## Move Goal Splitter data between computers
+
+Goal Splitter stores your app data in browser `localStorage`, so cloning the repo does not move your saved goals/tasks by itself.
+
+Use the in-app scheduler toolbar:
+
+- `Backup JSON` on your current computer to export all local app data.
+- `Import JSON` on the new computer to restore that exported data.
+
+This transfers goals, one-off tasks, recurring tasks, completion state, and week anchor.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
