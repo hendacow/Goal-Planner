@@ -77,6 +77,7 @@ type Persisted = {
   oneOff: OneOffTask[];
   recurring: RecurringTask[];
   recurringDone: Record<string, boolean>;
+  recurringSkipped: Record<string, boolean>;
 };
 
 type GoalDrag = {
@@ -534,6 +535,7 @@ function loadState(): Persisted {
     oneOff: [],
     recurring: [],
     recurringDone: {},
+    recurringSkipped: {},
   };
 
   try {
@@ -559,6 +561,7 @@ function loadState(): Persisted {
             }))
           : fallback.recurring,
       recurringDone: data.recurringDone || {},
+      recurringSkipped: data.recurringSkipped || {},
     };
   } catch {
     return fallback;
@@ -585,6 +588,7 @@ export default function GoalPlannerApp() {
   const [oneOff, setOneOff] = useState<OneOffTask[]>(persisted.oneOff);
   const [recurring, setRecurring] = useState<RecurringTask[]>(persisted.recurring);
   const [recurringDone, setRecurringDone] = useState<Record<string, boolean>>(persisted.recurringDone);
+  const [recurringSkipped, setRecurringSkipped] = useState<Record<string, boolean>>(persisted.recurringSkipped);
   const [weekStart, setWeekStart] = useState<Date>(() => getStartOfWeek(new Date(persisted.weekAnchor)));
   const [view, setView] = useState<View>("scheduler");
 
@@ -628,8 +632,9 @@ export default function GoalPlannerApp() {
       oneOff,
       recurring,
       recurringDone,
+      recurringSkipped,
     }),
-    [goals, weekStart, oneOff, recurring, recurringDone]
+    [goals, weekStart, oneOff, recurring, recurringDone, recurringSkipped]
   );
   const currentPersistedKey = useMemo(() => JSON.stringify(currentPersisted), [currentPersisted]);
 
@@ -687,11 +692,12 @@ export default function GoalPlannerApp() {
       for (const task of recurring) {
         if (!task.weekdays.includes(day.weekday)) continue;
         if (!isRecurringOnDate(task, day.dateKey)) continue;
+        if (recurringSkipped[completionKey(task.id, day.dateKey)]) continue;
         out.push({ task, dateKey: day.dateKey, weekday: day.weekday });
       }
     }
     return out;
-  }, [weekDays, recurring]);
+  }, [weekDays, recurring, recurringSkipped]);
 
   const cellMap = useMemo(() => {
     const map = new Map<string, CellItem[]>();
@@ -707,6 +713,7 @@ export default function GoalPlannerApp() {
       for (const task of recurring) {
         if (!task.weekdays.includes(day.weekday)) continue;
         if (!isRecurringOnDate(task, day.dateKey)) continue;
+        if (recurringSkipped[completionKey(task.id, day.dateKey)]) continue;
         const key = `${day.dateKey}::${task.time}`;
         const bucket = map.get(key) || [];
         bucket.push({
@@ -730,7 +737,7 @@ export default function GoalPlannerApp() {
     }
 
     return map;
-  }, [oneOff, recurring, recurringDone, weekDays]);
+  }, [oneOff, recurring, recurringDone, recurringSkipped, weekDays]);
 
   const contentZoomPercent = Math.max(35, Math.min(100, tableZoom));
   const contentScale = contentZoomPercent / 100;
@@ -792,7 +799,10 @@ export default function GoalPlannerApp() {
       const dateKey = getDateKey(day);
       const oneOffForDay = oneOff.filter((item) => item.dateKey === dateKey);
       const recurringForDay = recurring.filter(
-        (item) => item.weekdays.includes(getWeekdayNumber(day)) && isRecurringOnDate(item, dateKey)
+        (item) =>
+          item.weekdays.includes(getWeekdayNumber(day)) &&
+          isRecurringOnDate(item, dateKey) &&
+          !recurringSkipped[completionKey(item.id, dateKey)]
       );
       const total = oneOffForDay.length + recurringForDay.length;
       const done =
@@ -807,7 +817,10 @@ export default function GoalPlannerApp() {
       const dateKey = getDateKey(day);
       const oneOffForDay = oneOff.filter((item) => item.dateKey === dateKey);
       const recurringForDay = recurring.filter(
-        (item) => item.weekdays.includes(getWeekdayNumber(day)) && isRecurringOnDate(item, dateKey)
+        (item) =>
+          item.weekdays.includes(getWeekdayNumber(day)) &&
+          isRecurringOnDate(item, dateKey) &&
+          !recurringSkipped[completionKey(item.id, dateKey)]
       );
       const total = oneOffForDay.length + recurringForDay.length;
       if (total === 0) continue;
@@ -858,11 +871,12 @@ export default function GoalPlannerApp() {
       pendingRecurringToday: recurring.filter((item) => {
         if (!item.weekdays.includes(todayWeekday)) return false;
         if (!isRecurringOnDate(item, todayKey)) return false;
+        if (recurringSkipped[completionKey(item.id, todayKey)]) return false;
         return !recurringDone[completionKey(item.id, todayKey)];
       }),
       urgentDeadlines,
     };
-  }, [flatGoals, oneOff, recurring, recurringDone, recurringWeekOccurrences, weekDays]);
+  }, [flatGoals, oneOff, recurring, recurringDone, recurringSkipped, recurringWeekOccurrences, weekDays]);
 
   const addTopGoal = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -900,6 +914,7 @@ export default function GoalPlannerApp() {
       setOneOff(previous.oneOff);
       setRecurring(previous.recurring);
       setRecurringDone(previous.recurringDone || {});
+      setRecurringSkipped(previous.recurringSkipped || {});
       return prev.slice(0, -1);
     });
   };
@@ -1068,6 +1083,17 @@ export default function GoalPlannerApp() {
         item.id === taskId ? { ...item, active: false, endedAt: new Date().toISOString() } : item
       )
     );
+  };
+
+  const skipRecurringOccurrence = (taskId: string, dateKey: string) => {
+    const key = completionKey(taskId, dateKey);
+    setRecurringSkipped((prev) => ({ ...prev, [key]: true }));
+    setRecurringDone((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   };
 
   const toggleRecurringDone = (taskId: string, dateKey: string) => {
@@ -1607,6 +1633,7 @@ export default function GoalPlannerApp() {
                                       onToggleRecurring={toggleRecurringDone}
                                       onRemoveOneOff={(id) => setOneOff((prev) => prev.filter((task) => task.id !== id))}
                                       onEndRecurring={endRecurring}
+                                      onSkipRecurringOccurrence={skipRecurringOccurrence}
                                       onConvertOneOffToRecurring={convertOneOffToRecurring}
                                       onConvertRecurringToOneOff={convertRecurringToOneOff}
                                       onSetOneOffDescription={(id, description) =>
@@ -1867,6 +1894,7 @@ function SchedulerCard({
   onToggleRecurring,
   onRemoveOneOff,
   onEndRecurring,
+  onSkipRecurringOccurrence,
   onConvertOneOffToRecurring,
   onConvertRecurringToOneOff,
   onSetOneOffDescription,
@@ -1879,6 +1907,7 @@ function SchedulerCard({
   onToggleRecurring: (taskId: string, dateKey: string) => void;
   onRemoveOneOff: (taskId: string) => void;
   onEndRecurring: (taskId: string) => void;
+  onSkipRecurringOccurrence: (taskId: string, dateKey: string) => void;
   onConvertOneOffToRecurring: (taskId: string, weekday: number) => void;
   onConvertRecurringToOneOff: (taskId: string, dateKey: string) => void;
   onSetOneOffDescription: (taskId: string, description: string) => void;
@@ -2107,6 +2136,17 @@ function SchedulerCard({
                 </>
               ) : (
                 <>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSkipRecurringOccurrence(task.id, item.dateKey);
+                      setMenuOpen(false);
+                    }}
+                    className="w-full rounded-md px-2 py-1 text-left text-slate-200 hover:bg-slate-800 hover:text-amber-200"
+                  >
+                    Delete this week
+                  </button>
                   <button
                     type="button"
                     onClick={(event) => {
